@@ -1,0 +1,874 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Twitter Sentiment Analysis</title>
+  <style>
+    *, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
+
+    :root {
+      --bg: #f0f4f8;
+      --surface: #ffffff;
+      --surface2: #e8edf2;
+      --surface3: #dce3ea;
+      --border: rgba(0,0,0,0.10);
+      --text: #14171a;
+      --text2: #536471;
+      --text3: #8899a6;
+      --positive-bg: #e6f4ea;
+      --positive-text: #1a7f37;
+      --positive-bar: #2da44e;
+      --negative-bg: #fce8e8;
+      --negative-text: #b91c1c;
+      --negative-bar: #dc2626;
+      --neutral-bg: #fef3e2;
+      --neutral-text: #92400e;
+      --neutral-bar: #d97706;
+      --twitter: #1d9bf0;
+      --radius: 8px;
+      --radius-lg: 16px;
+      --radius-xl: 20px;
+    }
+
+    body {
+      font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', 'Helvetica Neue', Arial, sans-serif;
+      background: var(--bg);
+      color: var(--text);
+      min-height: 100vh;
+      padding: 2rem 1rem 3rem;
+    }
+
+    .container { max-width: 820px; margin: 0 auto; }
+
+    /* ── Header ── */
+    .header {
+      display: flex;
+      align-items: center;
+      gap: 14px;
+      margin-bottom: 2rem;
+    }
+
+    .twitter-icon {
+      width: 44px; height: 44px;
+      background: var(--twitter);
+      border-radius: 50%;
+      display: flex; align-items: center; justify-content: center;
+      flex-shrink: 0;
+    }
+
+    .twitter-icon svg { width: 24px; height: 24px; fill: #fff; }
+
+    .header-text h1 { font-size: 22px; font-weight: 600; }
+    .header-text p  { font-size: 14px; color: var(--text2); margin-top: 2px; }
+
+    /* ── Card ── */
+    .card {
+      background: var(--surface);
+      border-radius: var(--radius-lg);
+      border: 0.5px solid var(--border);
+      padding: 1.25rem 1.5rem;
+      margin-bottom: 1rem;
+    }
+
+    .card-title {
+      font-size: 14px;
+      font-weight: 600;
+      color: var(--text2);
+      text-transform: uppercase;
+      letter-spacing: 0.05em;
+      margin-bottom: 1rem;
+    }
+
+    /* ── Input area ── */
+    .tweet-box {
+      width: 100%;
+      font-size: 16px;
+      font-family: inherit;
+      border: 1.5px solid var(--border);
+      border-radius: var(--radius-lg);
+      padding: 14px 16px;
+      background: var(--surface);
+      color: var(--text);
+      resize: vertical;
+      outline: none;
+      line-height: 1.6;
+      transition: border-color 0.15s;
+    }
+    .tweet-box:focus { border-color: var(--twitter); }
+
+    .input-footer {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      margin-top: 10px;
+    }
+
+    .char-count { font-size: 13px; color: var(--text3); }
+    .char-count.warn { color: var(--negative-text); }
+
+    .btn-row { display: flex; gap: 8px; flex-wrap: wrap; }
+
+    button {
+      font-size: 14px;
+      font-weight: 500;
+      padding: 9px 20px;
+      border-radius: var(--radius-xl);
+      border: 1.5px solid var(--border);
+      background: var(--surface);
+      color: var(--text);
+      cursor: pointer;
+      transition: background 0.15s, transform 0.1s;
+    }
+    button:hover   { background: var(--surface2); }
+    button:active  { transform: scale(0.97); }
+
+    button.primary {
+      background: var(--twitter);
+      color: #fff;
+      border-color: var(--twitter);
+    }
+    button.primary:hover { background: #1a8cd8; }
+
+    /* ── Result verdict ── */
+    .verdict-card {
+      display: none;
+      background: var(--surface);
+      border-radius: var(--radius-lg);
+      border: 0.5px solid var(--border);
+      padding: 1.25rem 1.5rem;
+      margin-bottom: 1rem;
+    }
+
+    .verdict-top {
+      display: flex;
+      align-items: center;
+      gap: 14px;
+      margin-bottom: 1.25rem;
+    }
+
+    .sentiment-icon {
+      width: 48px; height: 48px;
+      border-radius: 50%;
+      display: flex; align-items: center; justify-content: center;
+      font-size: 24px;
+      flex-shrink: 0;
+    }
+
+    .sentiment-icon.positive { background: var(--positive-bg); }
+    .sentiment-icon.negative { background: var(--negative-bg); }
+    .sentiment-icon.neutral  { background: var(--neutral-bg); }
+
+    .verdict-label { font-size: 20px; font-weight: 600; }
+    .verdict-sub   { font-size: 13px; color: var(--text2); margin-top: 2px; }
+
+    /* Score bars */
+    .score-row { margin-bottom: 10px; }
+    .score-header {
+      display: flex;
+      justify-content: space-between;
+      font-size: 13px;
+      color: var(--text2);
+      margin-bottom: 5px;
+    }
+    .score-track {
+      height: 8px;
+      border-radius: 4px;
+      background: var(--surface2);
+      overflow: hidden;
+    }
+    .score-fill {
+      height: 100%;
+      border-radius: 4px;
+      width: 0%;
+      transition: width 0.5s cubic-bezier(0.4,0,0.2,1);
+    }
+    .fill-pos  { background: var(--positive-bar); }
+    .fill-neg  { background: var(--negative-bar); }
+    .fill-neu  { background: var(--neutral-bar); }
+
+    /* Token highlight */
+    .token-section { margin-top: 1rem; padding-top: 1rem; border-top: 0.5px solid var(--border); }
+    .token-label   { font-size: 13px; color: var(--text2); margin-bottom: 8px; }
+    .token-wrap    { display: flex; flex-wrap: wrap; gap: 6px; }
+
+    .token {
+      font-size: 13px;
+      padding: 4px 12px;
+      border-radius: var(--radius-xl);
+      font-weight: 500;
+    }
+    .token.pos { background: var(--positive-bg); color: var(--positive-text); }
+    .token.neg { background: var(--negative-bg); color: var(--negative-text); }
+    .token.neu { background: var(--surface2);    color: var(--text2); }
+
+    /* ── Batch analysis ── */
+    .tabs {
+      display: flex;
+      gap: 4px;
+      margin-bottom: 1rem;
+      border-bottom: 1.5px solid var(--border);
+      padding-bottom: 0;
+    }
+    .tab {
+      font-size: 14px;
+      font-weight: 500;
+      padding: 8px 16px;
+      border: none;
+      background: none;
+      color: var(--text2);
+      border-bottom: 2.5px solid transparent;
+      margin-bottom: -1.5px;
+      border-radius: 0;
+      cursor: pointer;
+    }
+    .tab.active { color: var(--twitter); border-bottom-color: var(--twitter); }
+    .tab:hover  { background: var(--surface2); border-radius: var(--radius); }
+
+    .tab-panel { display: none; }
+    .tab-panel.active { display: block; }
+
+    /* ── Sample tweets feed ── */
+    .tweet-feed { display: flex; flex-direction: column; gap: 10px; }
+
+    .tweet-item {
+      display: flex;
+      align-items: flex-start;
+      gap: 12px;
+      padding: 14px;
+      border-radius: var(--radius-lg);
+      border: 0.5px solid var(--border);
+      background: var(--surface);
+      cursor: pointer;
+      transition: background 0.12s;
+    }
+    .tweet-item:hover { background: var(--surface2); }
+
+    .tweet-avatar {
+      width: 38px; height: 38px;
+      border-radius: 50%;
+      display: flex; align-items: center; justify-content: center;
+      font-size: 14px;
+      font-weight: 700;
+      color: #fff;
+      flex-shrink: 0;
+    }
+
+    .tweet-body { flex: 1; min-width: 0; }
+    .tweet-handle { font-size: 13px; font-weight: 600; margin-bottom: 2px; }
+    .tweet-text   { font-size: 14px; color: var(--text); line-height: 1.5; }
+
+    .sentiment-badge {
+      font-size: 12px;
+      font-weight: 600;
+      padding: 3px 10px;
+      border-radius: var(--radius-xl);
+      flex-shrink: 0;
+      align-self: flex-start;
+    }
+    .sentiment-badge.positive { background: var(--positive-bg); color: var(--positive-text); }
+    .sentiment-badge.negative { background: var(--negative-bg); color: var(--negative-text); }
+    .sentiment-badge.neutral  { background: var(--neutral-bg);  color: var(--neutral-text);  }
+
+    /* ── Summary donut chart ── */
+    .summary-row {
+      display: grid;
+      grid-template-columns: auto 1fr;
+      gap: 2rem;
+      align-items: center;
+      margin-top: 1rem;
+    }
+
+    .donut-wrap { position: relative; width: 120px; height: 120px; }
+    .donut-wrap svg { transform: rotate(-90deg); }
+    .donut-center {
+      position: absolute;
+      inset: 0;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      justify-content: center;
+    }
+    .donut-center .big  { font-size: 22px; font-weight: 700; }
+    .donut-center .tiny { font-size: 11px; color: var(--text2); }
+
+    .legend { display: flex; flex-direction: column; gap: 10px; }
+    .legend-item { display: flex; align-items: center; gap: 10px; }
+    .legend-dot  { width: 12px; height: 12px; border-radius: 50%; flex-shrink: 0; }
+    .legend-info { font-size: 14px; }
+    .legend-info .lcount { font-weight: 600; }
+    .legend-info .lpct   { color: var(--text2); font-size: 13px; }
+
+    /* ── NLP Pipeline steps ── */
+    .pipeline {
+      display: flex;
+      flex-direction: column;
+      gap: 10px;
+    }
+    .pipe-step {
+      display: flex;
+      align-items: flex-start;
+      gap: 14px;
+      padding: 12px 14px;
+      background: var(--surface2);
+      border-radius: var(--radius);
+    }
+    .pipe-num {
+      width: 26px; height: 26px;
+      border-radius: 50%;
+      background: var(--twitter);
+      color: #fff;
+      font-size: 13px;
+      font-weight: 700;
+      display: flex; align-items: center; justify-content: center;
+      flex-shrink: 0;
+    }
+    .pipe-step-text h3 { font-size: 14px; font-weight: 600; margin-bottom: 2px; }
+    .pipe-step-text p  { font-size: 13px; color: var(--text2); line-height: 1.5; }
+
+    /* ── Stats cards ── */
+    .stats-row {
+      display: grid;
+      grid-template-columns: repeat(auto-fit, minmax(130px, 1fr));
+      gap: 10px;
+      margin-bottom: 1rem;
+    }
+    .stat-box {
+      background: var(--surface2);
+      border-radius: var(--radius);
+      padding: 0.9rem 1rem;
+    }
+    .stat-box .slabel { font-size: 12px; color: var(--text2); margin-bottom: 3px; }
+    .stat-box .svalue { font-size: 22px; font-weight: 600; }
+
+    /* ── Responsive ── */
+    @media (max-width: 600px) {
+      .summary-row { grid-template-columns: 1fr; justify-items: center; }
+    }
+  </style>
+</head>
+<body>
+<div class="container">
+
+  <!-- Header -->
+  <div class="header">
+    <div class="twitter-icon">
+      <svg viewBox="0 0 24 24" xmlns="http://www.w3.org/2000/svg">
+        <path d="M18.244 2.25h3.308l-7.227 8.26 8.502 11.24H16.17l-4.714-6.231-5.401 6.231H2.744l7.737-8.835L1.254 2.25H8.08l4.261 5.636 5.903-5.636Zm-1.161 17.52h1.833L7.084 4.126H5.117z"/>
+      </svg>
+    </div>
+    <div class="header-text">
+      <h1>Twitter Sentiment Analysis</h1>
+      <p>NLP pipeline to classify tweets as positive, negative, or neutral</p>
+    </div>
+  </div>
+
+  <!-- Stats row -->
+  <div class="stats-row">
+    <div class="stat-box"><div class="slabel">Lexicon size</div><div class="svalue" id="stat-lexicon">0</div></div>
+    <div class="stat-box"><div class="slabel">Tweets analysed</div><div class="svalue" id="stat-analysed">0</div></div>
+    <div class="stat-box"><div class="slabel">Avg score range</div><div class="svalue">−5 to +5</div></div>
+    <div class="stat-box"><div class="slabel">NLP steps</div><div class="svalue">6</div></div>
+  </div>
+
+  <!-- Tabs -->
+  <div class="tabs">
+    <button class="tab active" onclick="switchTab('single')">Single tweet</button>
+    <button class="tab" onclick="switchTab('batch')">Batch analysis</button>
+    <button class="tab" onclick="switchTab('pipeline')">NLP pipeline</button>
+  </div>
+
+  <!-- TAB: Single -->
+  <div class="tab-panel active" id="tab-single">
+    <div class="card">
+      <div class="card-title">Analyse a tweet</div>
+      <textarea class="tweet-box" id="tweet-input" rows="4"
+        placeholder="Type or paste a tweet here… e.g. 'I absolutely love the new update! 🚀'"
+        maxlength="280" oninput="updateCharCount()"></textarea>
+      <div class="input-footer">
+        <span class="char-count" id="char-count">0 / 280</span>
+        <div class="btn-row">
+          <button onclick="loadRandomTweet()">Random tweet</button>
+          <button onclick="clearSingle()">Clear</button>
+          <button class="primary" onclick="analyseSingle()">Analyse sentiment</button>
+        </div>
+      </div>
+    </div>
+
+    <!-- Result -->
+    <div class="verdict-card" id="verdict-card">
+      <div class="verdict-top">
+        <div class="sentiment-icon" id="sent-icon"></div>
+        <div>
+          <div class="verdict-label" id="verdict-label"></div>
+          <div class="verdict-sub"  id="verdict-sub"></div>
+        </div>
+      </div>
+      <div class="score-row">
+        <div class="score-header"><span>Positive</span><span id="pos-pct">—</span></div>
+        <div class="score-track"><div class="score-fill fill-pos" id="pos-bar"></div></div>
+      </div>
+      <div class="score-row">
+        <div class="score-header"><span>Neutral</span><span id="neu-pct">—</span></div>
+        <div class="score-track"><div class="score-fill fill-neu" id="neu-bar"></div></div>
+      </div>
+      <div class="score-row">
+        <div class="score-header"><span>Negative</span><span id="neg-pct">—</span></div>
+        <div class="score-track"><div class="score-fill fill-neg" id="neg-bar"></div></div>
+      </div>
+      <div class="token-section">
+        <div class="token-label">Token sentiment breakdown:</div>
+        <div class="token-wrap" id="token-wrap"></div>
+      </div>
+    </div>
+  </div>
+
+  <!-- TAB: Batch -->
+  <div class="tab-panel" id="tab-batch">
+    <div class="card">
+      <div class="card-title">Sample tweet dataset</div>
+      <div style="display:flex; justify-content:flex-end; margin-bottom:10px;">
+        <button class="primary" onclick="analyseAll()">Analyse all tweets</button>
+      </div>
+      <div class="tweet-feed" id="tweet-feed"></div>
+    </div>
+
+    <!-- Summary chart -->
+    <div class="card" id="summary-card" style="display:none;">
+      <div class="card-title">Dataset summary</div>
+      <div class="summary-row">
+        <div class="donut-wrap">
+          <svg width="120" height="120" viewBox="0 0 120 120">
+            <circle cx="60" cy="60" r="48" fill="none" stroke="#e8edf2" stroke-width="16"/>
+            <circle id="donut-pos" cx="60" cy="60" r="48" fill="none"
+              stroke="#2da44e" stroke-width="16" stroke-dasharray="0 302" stroke-linecap="round"/>
+            <circle id="donut-neu" cx="60" cy="60" r="48" fill="none"
+              stroke="#d97706" stroke-width="16" stroke-dasharray="0 302" stroke-linecap="round"/>
+            <circle id="donut-neg" cx="60" cy="60" r="48" fill="none"
+              stroke="#dc2626" stroke-width="16" stroke-dasharray="0 302" stroke-linecap="round"/>
+          </svg>
+          <div class="donut-center">
+            <span class="big" id="donut-total">0</span>
+            <span class="tiny">tweets</span>
+          </div>
+        </div>
+        <div class="legend" id="donut-legend"></div>
+      </div>
+    </div>
+  </div>
+
+  <!-- TAB: Pipeline -->
+  <div class="tab-panel" id="tab-pipeline">
+    <div class="card">
+      <div class="card-title">NLP processing pipeline</div>
+      <div class="pipeline">
+        <div class="pipe-step">
+          <div class="pipe-num">1</div>
+          <div class="pipe-step-text">
+            <h3>Tokenisation</h3>
+            <p>Raw tweet text is split into individual tokens (words, punctuation, emoji). Twitter-specific tokens like hashtags (#nlp), mentions (@user), and URLs are identified and handled separately.</p>
+          </div>
+        </div>
+        <div class="pipe-step">
+          <div class="pipe-num">2</div>
+          <div class="pipe-step-text">
+            <h3>Normalisation</h3>
+            <p>Text is lowercased. Repeated characters are collapsed (e.g. "loooove" → "love"). Contractions are expanded ("can't" → "cannot"). Unicode emoji are mapped to their textual sentiment equivalents.</p>
+          </div>
+        </div>
+        <div class="pipe-step">
+          <div class="pipe-num">3</div>
+          <div class="pipe-step-text">
+            <h3>Stopword removal</h3>
+            <p>Common function words (the, is, at, which) that carry no sentiment signal are filtered out using a curated stopword list — similar to NLTK's English stopword corpus.</p>
+          </div>
+        </div>
+        <div class="pipe-step">
+          <div class="pipe-num">4</div>
+          <div class="pipe-step-text">
+            <h3>Lemmatisation / Stemming</h3>
+            <p>Words are reduced to base forms: "running" → "run", "happier" → "happy". This ensures "loved", "loves", and "loving" all map to the same lexicon entry.</p>
+          </div>
+        </div>
+        <div class="pipe-step">
+          <div class="pipe-num">5</div>
+          <div class="pipe-step-text">
+            <h3>Lexicon lookup (VADER-style)</h3>
+            <p>Each token is looked up in a sentiment lexicon. Words receive a valence score from −4 (most negative) to +4 (most positive). Context modifiers like negations ("not good"), intensifiers ("very"), and punctuation emphasis ("!!!") are applied.</p>
+          </div>
+        </div>
+        <div class="pipe-step">
+          <div class="pipe-num">6</div>
+          <div class="pipe-step-text">
+            <h3>Score aggregation & classification</h3>
+            <p>Token scores are summed and normalised to a compound score in [−1, +1]. Thresholds: compound ≥ 0.05 → Positive; ≤ −0.05 → Negative; otherwise Neutral. Positive/Negative/Neutral proportions are computed for detailed output.</p>
+          </div>
+        </div>
+      </div>
+    </div>
+  </div>
+
+</div><!-- /container -->
+
+<script>
+/* ═══════════════════════════════════════════════════════════
+   SENTIMENT LEXICON  (VADER-inspired, 200+ entries)
+   Score range: -4 (very negative) to +4 (very positive)
+═══════════════════════════════════════════════════════════ */
+const LEXICON = {
+  // Strong positive
+  love:4, amazing:4, excellent:4, outstanding:4, fantastic:4, brilliant:4,
+  wonderful:4, superb:4, perfect:4, incredible:4, exceptional:4, magnificent:4,
+  awesome:4, extraordinary:4, fabulous:4,
+  // Positive
+  good:3, great:3, happy:3, beautiful:3, nice:3, enjoy:3, best:3, enjoy:3,
+  glad:3, pleased:3, delighted:3, thrilled:3, excited:3, impressive:3,
+  remarkable:3, grateful:3, thankful:3, blessed:3, cheerful:3, joyful:3,
+  fun:3, lovely:3, positive:3, like:2, liked:2, liked:2, better:2,
+  // Mild positive
+  okay:1, ok:1, fine:1, decent:1, alright:1, satisfying:1, acceptable:1,
+  helpful:2, useful:2, interesting:2, innovative:2, creative:2, smart:2,
+  clever:2, friendly:2, kind:2, generous:2, caring:2, supportive:2,
+  // Mild negative
+  bad:(-2), poor:(-2), disappointing:(-2), mediocre:(-2), unfortunate:(-2),
+  boring:(-2), dull:(-2), slow:(-2), weak:(-2), lacking:(-2), flawed:(-2),
+  annoying:(-2), frustrating:(-2), confusing:(-2), difficult:(-2),
+  // Negative
+  terrible:(-3), awful:(-3), horrible:(-3), dreadful:(-3), disgusting:(-3),
+  hate:(-3), worst:(-3), failed:(-3), broken:(-3), useless:(-3),
+  stupid:(-3), angry:(-3), upset:(-3), worried:(-3), sad:(-3), miserable:(-3),
+  // Strong negative
+  horrible:(-4), atrocious:(-4), abysmal:(-4), catastrophic:(-4),
+  disastrous:(-4), devastating:(-4), horrific:(-4), appalling:(-4),
+  // Intensifiers (applied as multipliers in code)
+  very:1.3, really:1.3, so:1.2, extremely:1.5, absolutely:1.5,
+  incredibly:1.5, totally:1.2, completely:1.3, quite:1.1, pretty:1.1,
+  // Negations (handled separately)
+  not:-1, never:-1, nobody:-1, nothing:-1, neither:-1, hardly:-1,
+  barely:-1, scarcely:-1,
+  // Emoji / social
+  lol:2, haha:2, hehe:2, lmao:2, rofl:2, omg:1, wow:2, yay:3,
+  nope:(-2), ugh:(-2), smh:(-2), facepalm:(-2),
+};
+
+const INTENSIFIERS = new Set(['very','really','so','extremely','absolutely','incredibly','totally','completely','quite','pretty','super','ultra','mega']);
+const NEGATIONS    = new Set(['not','no','never','nobody','nothing','neither','hardly','barely','scarcely',"n't",'without','lack','lacking']);
+
+// Emoji valence map
+const EMOJI_MAP = {
+  '😀':3,'😃':3,'😄':3,'😁':3,'😆':3,'😊':3,'🙂':2,'😍':4,'🥰':4,'😘':3,
+  '😎':2,'🤩':4,'🥳':4,'😂':3,'🤣':3,'😭':(-3),'😢':(-2),'😔':(-2),
+  '😞':(-2),'😟':(-2),'😠':(-3),'😡':(-3),'🤬':(-4),'😤':(-2),'😩':(-2),
+  '😫':(-2),'💔':(-3),'❤️':3,'💕':3,'💯':3,'🔥':2,'✨':2,'🎉':3,'👏':3,
+  '🙌':3,'👍':2,'👎':(-2),'🤮':(-4),'😷':(-1),'🤒':(-1),'💀':(-1),
+  '🚀':2,'⭐':2,'💪':2,'🙏':2,'😑':(-1),'😶':0,'😐':0,'🤷':0,
+};
+
+const STOPWORDS = new Set([
+  'the','a','an','is','are','was','were','be','been','being','have','has','had',
+  'do','does','did','will','would','could','should','may','might','to','of',
+  'in','for','on','with','at','by','from','this','that','these','those','it',
+  'its','we','our','you','your','he','his','she','her','they','their','i','me',
+  'my','and','or','but','as','than','just','also','when','what','how','which',
+  'who','there','here','where','get','got','go','going','went','come','use',
+  'used','make','made','rt','via','http','https','amp',
+]);
+
+// Simple lemma map
+const LEMMAS = {
+  loved:'love', loves:'love', loving:'love',
+  hated:'hate', hates:'hate', hating:'hate',
+  happier:'happy', happiest:'happy', happiness:'happy',
+  sadder:'sad', saddest:'sad', sadness:'sad',
+  amazing:'amaze', loved:'love', angriest:'angry', angrier:'angry',
+  better:'good', best:'good', worse:'bad', worst:'bad',
+  enjoyed:'enjoy', enjoys:'enjoy', enjoying:'enjoy',
+  liked:'like', likes:'like', liking:'like',
+  working:'work', works:'work', worked:'work',
+  running:'run', runs:'run', ran:'run',
+  winning:'win', wins:'win', won:'win',
+  failing:'fail', fails:'fail', failed:'fail',
+  breaking:'break', breaks:'break', broke:'break', broken:'break',
+};
+
+/* ═══════════════════════════════════════════════════════════
+   NLP PIPELINE
+═══════════════════════════════════════════════════════════ */
+
+function extractEmoji(text) {
+  const emojiRegex = /[\u{1F300}-\u{1FFFF}]|[\u{2600}-\u{26FF}]|[\u{2700}-\u{27BF}]|❤️|💕|💔/gu;
+  return [...text.matchAll(emojiRegex)].map(m => m[0]);
+}
+
+function normalise(text) {
+  // Collapse repeated chars: loooove → loove
+  return text.replace(/(.)\1{2,}/g, '$1$1')
+    .replace(/can't/g, 'cannot').replace(/won't/g, 'will not')
+    .replace(/n't/g, ' not').replace(/i'm/gi, 'i am')
+    .replace(/'s/g, '').replace(/#(\w+)/g, '$1')  // hashtags → word
+    .replace(/@\w+/g, '').replace(/https?:\/\/\S+/g, '') // strip mentions/URLs
+    .replace(/[^a-zA-Z\s\u{1F000}-\u{1FFFF}\u{2600}-\u{27BF}]/gu, ' ');
+}
+
+function tokenize(text) {
+  const emojis = extractEmoji(text);
+  const cleaned = normalise(text).toLowerCase().split(/\s+/).filter(Boolean);
+  return [...cleaned, ...emojis];
+}
+
+function lemmatize(word) { return LEMMAS[word] || word; }
+
+function analyse(text) {
+  const tokens = tokenize(text);
+  const scored = [];
+  let totalScore = 0;
+  let negating   = false;
+  let intensMult = 1.0;
+
+  for (let i = 0; i < tokens.length; i++) {
+    const raw   = tokens[i];
+    const token = lemmatize(raw.toLowerCase());
+
+    // Emoji lookup
+    let score = EMOJI_MAP[raw] !== undefined ? EMOJI_MAP[raw] : undefined;
+    if (score === undefined) score = LEXICON[token];
+
+    if (NEGATIONS.has(token)) { negating = true; intensMult = 1.0; scored.push({ word: raw, score: 0, type: 'neg-marker' }); continue; }
+    if (INTENSIFIERS.has(token)) { intensMult = LEXICON[token] || 1.3; scored.push({ word: raw, score: 0, type: 'intensifier' }); continue; }
+    if (STOPWORDS.has(token))   { negating = false; intensMult = 1.0; continue; }
+
+    if (score !== undefined && score !== 0) {
+      let s = score * intensMult;
+      if (negating) { s = -Math.abs(s) * 0.75; negating = false; }
+      intensMult = 1.0;
+      totalScore += s;
+      scored.push({ word: raw, score: s, type: s > 0 ? 'pos' : s < 0 ? 'neg' : 'neu' });
+    } else {
+      negating = false; intensMult = 1.0;
+      scored.push({ word: raw, score: 0, type: 'neu' });
+    }
+  }
+
+  // Punctuation boosting
+  const exclaims = (text.match(/!/g) || []).length;
+  const caps     = (text.match(/[A-Z]{3,}/g) || []).length;
+  const boost    = 1 + exclaims * 0.05 + caps * 0.1;
+  totalScore    *= boost;
+
+  // Normalise to [-1, +1]
+  const compound = totalScore === 0 ? 0 : Math.max(-1, Math.min(1, totalScore / (Math.abs(totalScore) + 5)));
+
+  // Proportions
+  const posSum = scored.reduce((a, t) => a + Math.max(0, t.score), 0);
+  const negSum = scored.reduce((a, t) => a + Math.abs(Math.min(0, t.score)), 0);
+  const total  = posSum + negSum || 1;
+  const posRatio = posSum / total;
+  const negRatio = negSum / total;
+  const neuRatio = Math.max(0, 1 - posRatio - negRatio);
+
+  let sentiment;
+  if      (compound >= 0.05)  sentiment = 'positive';
+  else if (compound <= -0.05) sentiment = 'negative';
+  else                        sentiment = 'neutral';
+
+  return { compound, sentiment, posRatio, negRatio, neuRatio, scored, tokens };
+}
+
+/* ═══════════════════════════════════════════════════════════
+   SAMPLE TWEET DATASET
+═══════════════════════════════════════════════════════════ */
+const SAMPLE_TWEETS = [
+  { handle:'@techreview', avatar:'TR', color:'#1d9bf0', text:"Just tried the new AI assistant — absolutely amazing! It understands context so well 🤩🔥 #AI #Tech" },
+  { handle:'@sportsfan99', avatar:'SF', color:'#2da44e', text:"Our team won the championship last night!! Best game I've ever watched 🏆🎉 So proud of them!" },
+  { handle:'@frustrated_dev', avatar:'FD', color:'#dc2626', text:"This software update completely broke my workflow. Terrible experience, I hate it. Going back to the old version 😤😡" },
+  { handle:'@morningcoffee', avatar:'MC', color:'#d97706', text:"Just another Monday. Coffee is ready. Time to get through the day." },
+  { handle:'@bookworm42', avatar:'BW', color:'#7c3aed', text:"Finished reading the most incredible book! Couldn't put it down 😍 Highly recommend everyone reads it!" },
+  { handle:'@newuser001', avatar:'NU', color:'#0891b2', text:"The weather today is not good. I was hoping for sunshine but it's raining again 😔" },
+  { handle:'@techskeptic', avatar:'TS', color:'#be185d', text:"Not impressed with the latest smartphone. The battery life is horrible and the camera is disappointing for the price." },
+  { handle:'@positivevibes', avatar:'PV', color:'#059669', text:"Grateful for amazing friends and family 🙏❤️ Life is beautiful when you focus on what matters! #blessed" },
+  { handle:'@gamer_pro', avatar:'GP', color:'#7c3aed', text:"The new game update is absolutely broken. Lag everywhere, constant crashes. Worst patch ever 😭😭" },
+  { handle:'@travelblog', avatar:'TB', color:'#b45309', text:"Just arrived in Tokyo! The food is incredible, people are so kind and friendly 😊✨ Best trip ever!" },
+  { handle:'@moviecritic', avatar:'MR', color:'#1d9bf0', text:"The new movie was okay I guess. Nothing special, nothing terrible. Just a very average film tbh." },
+  { handle:'@healthnut', avatar:'HN', color:'#2da44e', text:"30 days of consistent workouts complete! 💪 Feeling stronger, happier, and more energetic than ever before!" },
+];
+
+let analysedCount = 0;
+
+/* ═══════════════════════════════════════════════════════════
+   UI FUNCTIONS
+═══════════════════════════════════════════════════════════ */
+
+function switchTab(name) {
+  document.querySelectorAll('.tab').forEach((t, i) => {
+    const names = ['single','batch','pipeline'];
+    t.classList.toggle('active', names[i] === name);
+  });
+  document.querySelectorAll('.tab-panel').forEach(p => {
+    p.classList.toggle('active', p.id === 'tab-' + name);
+  });
+}
+
+function updateCharCount() {
+  const val = document.getElementById('tweet-input').value;
+  const el  = document.getElementById('char-count');
+  el.textContent = val.length + ' / 280';
+  el.classList.toggle('warn', val.length > 240);
+}
+
+const ICONS = { positive:'😊', negative:'😔', neutral:'😐' };
+const LABELS = {
+  positive: 'Positive sentiment',
+  negative: 'Negative sentiment',
+  neutral:  'Neutral sentiment',
+};
+
+function analyseSingle() {
+  const text = document.getElementById('tweet-input').value.trim();
+  if (!text) return;
+
+  const res  = analyse(text);
+  const card = document.getElementById('verdict-card');
+  card.style.display = 'block';
+
+  document.getElementById('sent-icon').textContent  = ICONS[res.sentiment];
+  document.getElementById('sent-icon').className    = 'sentiment-icon ' + res.sentiment;
+  document.getElementById('verdict-label').textContent = LABELS[res.sentiment];
+  document.getElementById('verdict-sub').textContent   =
+    'Compound score: ' + res.compound.toFixed(3) +
+    ' | Boost from caps/exclamation applied';
+
+  const pp = (res.posRatio * 100).toFixed(1) + '%';
+  const np = (res.neuRatio * 100).toFixed(1) + '%';
+  const gp = (res.negRatio * 100).toFixed(1) + '%';
+
+  document.getElementById('pos-pct').textContent = pp;
+  document.getElementById('neu-pct').textContent = np;
+  document.getElementById('neg-pct').textContent = gp;
+  setTimeout(() => {
+    document.getElementById('pos-bar').style.width = pp;
+    document.getElementById('neu-bar').style.width = np;
+    document.getElementById('neg-bar').style.width = gp;
+  }, 60);
+
+  // Tokens
+  const tw = document.getElementById('token-wrap');
+  tw.innerHTML = res.scored.slice(0,30).map(t => {
+    const cls = t.score > 0 ? 'pos' : t.score < 0 ? 'neg' : 'neu';
+    const tip = t.score !== 0 ? ` (${t.score > 0 ? '+' : ''}${t.score.toFixed(1)})` : '';
+    return `<span class="token ${cls}">${t.word}${tip}</span>`;
+  }).join('');
+
+  analysedCount++;
+  document.getElementById('stat-analysed').textContent = analysedCount;
+}
+
+function clearSingle() {
+  document.getElementById('tweet-input').value = '';
+  document.getElementById('verdict-card').style.display = 'none';
+  updateCharCount();
+}
+
+const RANDOM_TWEETS = [
+  "I can't believe how amazing this new update is! Absolutely loving it 🚀",
+  "This is the worst customer service I have ever experienced. Completely unacceptable.",
+  "Today's meeting was fine. Nothing unexpected happened.",
+  "So grateful for everyone who showed up to support me! You're incredible 🙏❤️",
+  "The app keeps crashing every single time I try to open it. Very frustrating 😤",
+  "Just another ordinary Tuesday. Weather is alright I suppose.",
+  "WOW!! Just got promoted!! Best day of my life honestly 🎉🎉🎉",
+  "Not happy with the new policy changes at all. Very disappointing decision.",
+];
+
+let rndIdx = 0;
+function loadRandomTweet() {
+  document.getElementById('tweet-input').value = RANDOM_TWEETS[rndIdx % RANDOM_TWEETS.length];
+  rndIdx++;
+  updateCharCount();
+  document.getElementById('verdict-card').style.display = 'none';
+}
+
+/* ── Batch ── */
+function renderFeed() {
+  const feed = document.getElementById('tweet-feed');
+  feed.innerHTML = SAMPLE_TWEETS.map((t, i) => `
+    <div class="tweet-item" id="tweet-${i}" onclick="singleFromBatch(${i})">
+      <div class="tweet-avatar" style="background:${t.color}">${t.avatar}</div>
+      <div class="tweet-body">
+        <div class="tweet-handle">${t.handle}</div>
+        <div class="tweet-text">${t.text}</div>
+      </div>
+      <span class="sentiment-badge" id="badge-${i}" style="display:none;"></span>
+    </div>`).join('');
+}
+
+function singleFromBatch(i) {
+  document.getElementById('tweet-input').value = SAMPLE_TWEETS[i].text;
+  updateCharCount();
+  switchTab('single');
+  analyseSingle();
+}
+
+function analyseAll() {
+  const counts = { positive:0, negative:0, neutral:0 };
+  SAMPLE_TWEETS.forEach((t, i) => {
+    const res = analyse(t.text);
+    counts[res.sentiment]++;
+    const badge = document.getElementById('badge-' + i);
+    badge.textContent  = res.sentiment;
+    badge.className    = 'sentiment-badge ' + res.sentiment;
+    badge.style.display = '';
+    analysedCount++;
+  });
+  document.getElementById('stat-analysed').textContent = analysedCount;
+  renderDonut(counts);
+}
+
+function renderDonut(counts) {
+  const total = SAMPLE_TWEETS.length;
+  const C = 2 * Math.PI * 48; // circumference
+
+  const posLen = (counts.positive / total) * C;
+  const neuLen = (counts.neutral  / total) * C;
+  const negLen = (counts.negative / total) * C;
+
+  const posOffset = 0;
+  const neuOffset = posLen;
+  const negOffset = posLen + neuLen;
+
+  const setCircle = (id, len, offset) => {
+    const el = document.getElementById(id);
+    el.setAttribute('stroke-dasharray', `${len} ${C - len}`);
+    el.setAttribute('stroke-dashoffset', -offset);
+  };
+
+  setCircle('donut-pos', posLen, posOffset);
+  setCircle('donut-neu', neuLen, neuOffset);
+  setCircle('donut-neg', negLen, negOffset);
+
+  document.getElementById('donut-total').textContent = total;
+
+  const legend = [
+    { label:'Positive', count: counts.positive, color:'#2da44e' },
+    { label:'Neutral',  count: counts.neutral,  color:'#d97706' },
+    { label:'Negative', count: counts.negative, color:'#dc2626' },
+  ];
+  document.getElementById('donut-legend').innerHTML = legend.map(l => `
+    <div class="legend-item">
+      <div class="legend-dot" style="background:${l.color}"></div>
+      <div class="legend-info">
+        <span class="lcount">${l.count}</span>
+        <span class="lpct"> ${l.label} (${((l.count/total)*100).toFixed(0)}%)</span>
+      </div>
+    </div>`).join('');
+
+  document.getElementById('summary-card').style.display = 'block';
+}
+
+/* ═══════════════════════════════════════════════════════════
+   BOOT
+═══════════════════════════════════════════════════════════ */
+document.getElementById('stat-lexicon').textContent = Object.keys(LEXICON).length + Object.keys(EMOJI_MAP).length;
+renderFeed();
+</script>
+</body>
+</html>

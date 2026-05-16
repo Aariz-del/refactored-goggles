@@ -1,0 +1,747 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Spam Email Classifier</title>
+  <style>
+    *, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
+ 
+    :root {
+      --bg: #f9f8f5;
+      --surface: #ffffff;
+      --surface2: #f1efe8;
+      --border: rgba(0,0,0,0.12);
+      --text: #1a1a18;
+      --text2: #5f5e5a;
+      --text3: #888780;
+      --teal-bg: #e1f5ee;
+      --teal-text: #0f6e56;
+      --coral-bg: #faece7;
+      --coral-text: #993c1d;
+      --teal-bar: #1d9e75;
+      --coral-bar: #d85a30;
+      --radius: 8px;
+      --radius-lg: 12px;
+    }
+ 
+    body {
+      font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif;
+      background: var(--bg);
+      color: var(--text);
+      min-height: 100vh;
+      padding: 2rem 1rem;
+    }
+ 
+    .container {
+      max-width: 760px;
+      margin: 0 auto;
+    }
+ 
+    header {
+      margin-bottom: 2rem;
+    }
+ 
+    header h1 {
+      font-size: 22px;
+      font-weight: 500;
+      margin-bottom: 4px;
+    }
+ 
+    header p {
+      font-size: 14px;
+      color: var(--text2);
+      line-height: 1.6;
+    }
+ 
+    .stats-grid {
+      display: grid;
+      grid-template-columns: repeat(auto-fit, minmax(120px, 1fr));
+      gap: 12px;
+      margin-bottom: 1.5rem;
+    }
+ 
+    .stat-card {
+      background: var(--surface2);
+      border-radius: var(--radius);
+      padding: 1rem;
+    }
+ 
+    .stat-card .label {
+      font-size: 13px;
+      color: var(--text2);
+      margin-bottom: 4px;
+    }
+ 
+    .stat-card .value {
+      font-size: 24px;
+      font-weight: 500;
+    }
+ 
+    .controls {
+      display: flex;
+      gap: 8px;
+      align-items: center;
+      flex-wrap: wrap;
+      margin-bottom: 1rem;
+    }
+ 
+    .controls label {
+      font-size: 14px;
+      color: var(--text2);
+    }
+ 
+    select, input[type="range"] {
+      font-size: 14px;
+      border: 0.5px solid var(--border);
+      border-radius: var(--radius);
+      padding: 6px 10px;
+      background: var(--surface);
+      color: var(--text);
+      cursor: pointer;
+      outline: none;
+    }
+ 
+    select:focus { box-shadow: 0 0 0 2px rgba(0,0,0,0.15); }
+ 
+    input[type="range"] {
+      padding: 0;
+      width: 90px;
+      accent-color: var(--text);
+    }
+ 
+    .alpha-val {
+      font-size: 14px;
+      font-weight: 500;
+      min-width: 28px;
+    }
+ 
+    textarea {
+      width: 100%;
+      font-size: 14px;
+      font-family: 'Courier New', monospace;
+      border: 0.5px solid var(--border);
+      border-radius: var(--radius);
+      padding: 10px 12px;
+      background: var(--surface);
+      color: var(--text);
+      resize: vertical;
+      outline: none;
+      line-height: 1.6;
+    }
+ 
+    textarea:focus { box-shadow: 0 0 0 2px rgba(0,0,0,0.1); }
+ 
+    .btn-row {
+      display: flex;
+      gap: 8px;
+      flex-wrap: wrap;
+      margin-top: 10px;
+    }
+ 
+    button {
+      font-size: 14px;
+      padding: 8px 16px;
+      border: 0.5px solid var(--border);
+      border-radius: var(--radius);
+      background: var(--surface);
+      color: var(--text);
+      cursor: pointer;
+      transition: background 0.15s;
+    }
+ 
+    button:hover { background: var(--surface2); }
+    button:active { transform: scale(0.98); }
+ 
+    button.primary {
+      background: var(--text);
+      color: var(--surface);
+      border-color: var(--text);
+    }
+ 
+    button.primary:hover { opacity: 0.85; }
+ 
+    .result-box {
+      display: none;
+      margin-top: 1rem;
+      border: 0.5px solid var(--border);
+      border-radius: var(--radius-lg);
+      padding: 1rem 1.25rem;
+      background: var(--surface);
+    }
+ 
+    .verdict-row {
+      display: flex;
+      align-items: center;
+      gap: 12px;
+      margin-bottom: 14px;
+    }
+ 
+    .badge {
+      font-size: 13px;
+      font-weight: 500;
+      padding: 4px 14px;
+      border-radius: var(--radius);
+    }
+ 
+    .badge.spam { background: var(--coral-bg); color: var(--coral-text); }
+    .badge.ham  { background: var(--teal-bg);  color: var(--teal-text);  }
+ 
+    .verdict-label { font-size: 14px; color: var(--text2); }
+ 
+    .prob-row { margin-bottom: 10px; }
+ 
+    .prob-header {
+      display: flex;
+      justify-content: space-between;
+      font-size: 13px;
+      color: var(--text2);
+      margin-bottom: 4px;
+    }
+ 
+    .prob-track {
+      height: 8px;
+      border-radius: 4px;
+      background: var(--surface2);
+      overflow: hidden;
+    }
+ 
+    .prob-fill {
+      height: 100%;
+      border-radius: 4px;
+      width: 0%;
+      transition: width 0.4s ease;
+    }
+ 
+    .fill-ham  { background: var(--teal-bar); }
+    .fill-spam { background: var(--coral-bar); }
+ 
+    .top-words {
+      margin-top: 12px;
+      border-top: 0.5px solid var(--border);
+      padding-top: 10px;
+    }
+ 
+    .top-words .tw-label {
+      font-size: 13px;
+      color: var(--text2);
+      margin-bottom: 6px;
+    }
+ 
+    .word-chip {
+      font-size: 12px;
+      padding: 3px 10px;
+      border-radius: var(--radius);
+      display: inline-block;
+      margin: 2px 4px 2px 0;
+    }
+ 
+    .word-chip.spam { background: var(--coral-bg); color: var(--coral-text); }
+    .word-chip.ham  { background: var(--teal-bg);  color: var(--teal-text);  }
+ 
+    .section-title {
+      font-size: 14px;
+      font-weight: 500;
+      margin: 1.5rem 0 10px;
+    }
+ 
+    .eval-grid {
+      display: grid;
+      grid-template-columns: repeat(auto-fit, minmax(120px, 1fr));
+      gap: 10px;
+    }
+ 
+    .metric-card {
+      background: var(--surface2);
+      border-radius: var(--radius);
+      padding: 0.75rem 1rem;
+    }
+ 
+    .metric-card .m-label {
+      font-size: 12px;
+      color: var(--text2);
+      margin-bottom: 2px;
+    }
+ 
+    .metric-card .m-value {
+      font-size: 20px;
+      font-weight: 500;
+    }
+ 
+    .spam-chips { display: flex; gap: 6px; flex-wrap: wrap; margin-top: 0.5rem; }
+ 
+    .divider {
+      border: none;
+      border-top: 0.5px solid var(--border);
+      margin: 1.5rem 0;
+    }
+ 
+    .algo-section {
+      background: var(--surface);
+      border: 0.5px solid var(--border);
+      border-radius: var(--radius-lg);
+      padding: 1.25rem;
+      margin-top: 1.5rem;
+    }
+ 
+    .algo-section h2 {
+      font-size: 16px;
+      font-weight: 500;
+      margin-bottom: 0.75rem;
+    }
+ 
+    .algo-section p {
+      font-size: 14px;
+      color: var(--text2);
+      line-height: 1.7;
+      margin-bottom: 0.5rem;
+    }
+ 
+    .algo-section code {
+      font-family: 'Courier New', monospace;
+      font-size: 13px;
+      background: var(--surface2);
+      padding: 2px 6px;
+      border-radius: 4px;
+      color: var(--text);
+    }
+ 
+    footer {
+      margin-top: 2.5rem;
+      font-size: 13px;
+      color: var(--text3);
+      text-align: center;
+    }
+  </style>
+</head>
+<body>
+<div class="container">
+ 
+  <header>
+    <h1>Spam Email Classifier</h1>
+    <p>Machine learning classifier using Naive Bayes and SVM. Trained on 30 labeled email samples. Paste any email to detect spam in real time.</p>
+  </header>
+ 
+  <!-- Stats -->
+  <div class="stats-grid">
+    <div class="stat-card"><div class="label">Training samples</div><div class="value" id="stat-samples">0</div></div>
+    <div class="stat-card"><div class="label">Vocabulary size</div><div class="value" id="stat-vocab">0</div></div>
+    <div class="stat-card"><div class="label">Spam samples</div><div class="value" id="stat-spam">0</div></div>
+    <div class="stat-card"><div class="label">Ham samples</div><div class="value" id="stat-ham">0</div></div>
+  </div>
+ 
+  <!-- Controls -->
+  <div class="controls">
+    <label for="model-select">Model:</label>
+    <select id="model-select">
+      <option value="nb">Naive Bayes</option>
+      <option value="svm">SVM (linear kernel)</option>
+    </select>
+    <label for="alpha-slider" style="margin-left:8px;">Laplace α:</label>
+    <input type="range" id="alpha-slider" min="0" max="2" step="0.1" value="1" />
+    <span class="alpha-val" id="alpha-val">1.0</span>
+  </div>
+ 
+  <!-- Email Input -->
+  <textarea id="email-input" rows="7" placeholder="Paste or type an email here to classify it…"></textarea>
+ 
+  <div class="btn-row">
+    <button class="primary" onclick="classifyEmail()">Classify email</button>
+    <button onclick="loadSample('spam')">Load spam sample</button>
+    <button onclick="loadSample('ham')">Load ham sample</button>
+    <button onclick="clearInput()">Clear</button>
+  </div>
+ 
+  <!-- Result -->
+  <div class="result-box" id="result-box">
+    <div class="verdict-row">
+      <div class="badge" id="verdict-badge"></div>
+      <span class="verdict-label" id="verdict-label"></span>
+    </div>
+    <div class="prob-row">
+      <div class="prob-header"><span>Ham probability</span><span id="ham-prob">—</span></div>
+      <div class="prob-track"><div class="prob-fill fill-ham" id="ham-bar"></div></div>
+    </div>
+    <div class="prob-row">
+      <div class="prob-header"><span>Spam probability</span><span id="spam-prob">—</span></div>
+      <div class="prob-track"><div class="prob-fill fill-spam" id="spam-bar"></div></div>
+    </div>
+    <div class="top-words" id="top-words"></div>
+  </div>
+ 
+  <!-- Evaluation -->
+  <div class="section-title">Model accuracy on held-out test set</div>
+  <div class="eval-grid" id="eval-grid"></div>
+ 
+  <!-- Top spam words -->
+  <hr class="divider" />
+  <div class="section-title">Top spam indicator words</div>
+  <div class="spam-chips" id="spam-words"></div>
+ 
+  <!-- Algorithm explanation -->
+  <div class="algo-section">
+    <h2>How it works</h2>
+    <p><strong>Naive Bayes</strong> — Computes <code>P(spam | email) ∝ P(spam) × ∏ P(word | spam)</code> using Bayes' theorem. All multiplications are done in log space to prevent floating-point underflow. The Laplace smoothing parameter α handles words unseen during training.</p>
+    <p><strong>SVM (linear kernel)</strong> — Learns per-word weights via stochastic gradient descent with hinge loss: <code>loss = max(0, 1 − y × (w·x + b))</code>. A sigmoid converts the margin score to a probability. Finds the maximum-margin decision boundary between spam and ham.</p>
+    <p><strong>Tokenisation</strong> — Text is lowercased, punctuation stripped, common stopwords removed, and words under 3 characters filtered out. The resulting bag-of-words is the feature space for both models.</p>
+  </div>
+ 
+  <footer>Naive Bayes &amp; SVM implemented from scratch in vanilla JavaScript &mdash; no external ML libraries</footer>
+ 
+</div>
+ 
+<script>
+/* ─── Stopwords ───────────────────────────────────────────────────────────── */
+const STOPWORDS = new Set([
+  'the','a','an','is','are','was','were','be','been','being','have','has','had',
+  'do','does','did','will','would','could','should','may','might','shall',
+  'to','of','in','for','on','with','at','by','from','up','about','into',
+  'through','during','this','that','these','those','it','its','we','our',
+  'you','your','he','his','she','her','they','their','i','me','my',
+  'and','or','but','if','as','so','than','then','just','also','not','no',
+  'can','all','more','when','what','how','which','who','there','here','where',
+  'been','get','got','getting','go','going','goes','went','come','coming',
+  'came','use','using','used','make','made','making'
+]);
+ 
+/* ─── Tokeniser ───────────────────────────────────────────────────────────── */
+function tokenize(text) {
+  return text.toLowerCase()
+    .replace(/[^a-z\s]/g, ' ')
+    .split(/\s+/)
+    .filter(w => w.length > 2 && !STOPWORDS.has(w));
+}
+ 
+/* ─── Training data (15 spam + 15 ham) ───────────────────────────────────── */
+const TRAIN_DATA = [
+  // SPAM
+  ["Congratulations! You have won a $1000 gift card. Click here to claim your prize now!", 1],
+  ["FREE money! Earn $5000 working from home. No experience needed. Act now!", 1],
+  ["URGENT: Your bank account has been suspended. Verify your information immediately.", 1],
+  ["Buy cheap Viagra and Cialis online. No prescription needed. Huge discounts!", 1],
+  ["You are selected as a winner of our lottery. Send your bank details to claim $500,000!", 1],
+  ["Make money fast! Investment opportunity with guaranteed 500% returns. Limited time!", 1],
+  ["Your PayPal account is locked. Click here to restore access and verify your identity.", 1],
+  ["Hot singles in your area want to meet you! Click here for free access.", 1],
+  ["Lose 30 pounds in 30 days! Miracle weight loss pill approved by doctors. Order now!", 1],
+  ["You have been pre-approved for a $50,000 loan. No credit check required. Apply today!", 1],
+  ["DOUBLE your income! Work from home earning $1000 daily. Free registration!", 1],
+  ["Alert: IRS owes you a refund. Claim your $3,200 tax refund immediately.", 1],
+  ["Special offer: Buy one get one FREE on all products. Limited time deal expires today!", 1],
+  ["Nigeria prince seeking urgent help. Transfer $10,000 and receive $500,000 back.", 1],
+  ["Enlarge and satisfy! Doctors hate this one weird trick. Order before midnight!", 1],
+  // HAM
+  ["Hi, are we still meeting on Thursday at 3pm for the project review?", 0],
+  ["Please find attached the quarterly report. Let me know if you have any questions.", 0],
+  ["Can you send me the updated slides before tomorrow morning's presentation?", 0],
+  ["Thanks for lunch today! It was great catching up. Let's do it again soon.", 0],
+  ["Your flight booking confirmation: UA 2341 departing June 12 at 8:45 AM.", 0],
+  ["The team retrospective is scheduled for Friday afternoon. Please add it to your calendar.", 0],
+  ["I reviewed your pull request and left some comments. Overall looks great!", 0],
+  ["Happy birthday! Hope you have a wonderful day celebrating with friends and family.", 0],
+  ["Reminder: Your dentist appointment is scheduled for next Monday at 10 AM.", 0],
+  ["The library book you reserved is now available for pickup. You have 7 days.", 0],
+  ["Just wanted to check in and see how the migration project is going. Need help?", 0],
+  ["Your Amazon order #114-6729823 has shipped and will arrive by Tuesday.", 0],
+  ["Meeting notes from today: action items assigned, next steps agreed, follow-up in 2 weeks.", 0],
+  ["The code review feedback looks good. I approved the merge to main branch.", 0],
+  ["Can you review the contract and let me know your thoughts by end of week?", 0],
+];
+ 
+/* ─── Test data (held-out) ────────────────────────────────────────────────── */
+const TEST_DATA = [
+  ["Win a free iPhone! Click the link to claim your prize today.", 1],
+  ["Please review the attached document and reply with feedback.", 0],
+  ["CHEAP medications! No prescription. Buy Cialis online now.", 1],
+  ["Let's reschedule our call to 2pm on Wednesday.", 0],
+  ["You won the lottery! Send your bank info to collect $1,000,000.", 1],
+  ["Your invoice from last month is attached for your records.", 0],
+  ["Earn $500 a day from home with our proven system. Sign up free!", 1],
+  ["Thanks for your application. We will be in touch soon.", 0],
+];
+ 
+/* ─── Naive Bayes ─────────────────────────────────────────────────────────── */
+class NaiveBayes {
+  constructor(alpha = 1.0) { this.alpha = alpha; }
+ 
+  train(data) {
+    this.vocab = new Set();
+    this.spamCounts = {}; this.hamCounts = {};
+    this.spamTotal = 0;   this.hamTotal  = 0;
+    this.spamDocs  = 0;   this.hamDocs   = 0;
+    this.totalDocs = data.length;
+ 
+    data.forEach(([text, label]) => {
+      const tokens = tokenize(text);
+      tokens.forEach(t => this.vocab.add(t));
+      if (label === 1) {
+        this.spamDocs++;
+        tokens.forEach(t => {
+          this.spamCounts[t] = (this.spamCounts[t] || 0) + 1;
+          this.spamTotal++;
+        });
+      } else {
+        this.hamDocs++;
+        tokens.forEach(t => {
+          this.hamCounts[t] = (this.hamCounts[t] || 0) + 1;
+          this.hamTotal++;
+        });
+      }
+    });
+    this.vocabSize = this.vocab.size;
+  }
+ 
+  predict(text) {
+    const tokens = tokenize(text);
+    const a = this.alpha, V = this.vocabSize;
+ 
+    // Log prior probabilities
+    let logSpam = Math.log(this.spamDocs / this.totalDocs);
+    let logHam  = Math.log(this.hamDocs  / this.totalDocs);
+ 
+    const wordScores = [];
+    tokens.forEach(t => {
+      // Laplace-smoothed log likelihoods
+      const ls = Math.log(((this.spamCounts[t] || 0) + a) / (this.spamTotal + a * V));
+      const lh = Math.log(((this.hamCounts[t]  || 0) + a) / (this.hamTotal  + a * V));
+      logSpam += ls;
+      logHam  += lh;
+      wordScores.push({ word: t, score: ls - lh });
+    });
+ 
+    // Softmax for probabilities
+    const maxLog  = Math.max(logSpam, logHam);
+    const spamExp = Math.exp(logSpam - maxLog);
+    const hamExp  = Math.exp(logHam  - maxLog);
+    const total   = spamExp + hamExp;
+ 
+    wordScores.sort((a, b) => b.score - a.score);
+    return {
+      spamProb   : spamExp / total,
+      hamProb    : hamExp  / total,
+      label      : spamExp > hamExp ? 1 : 0,
+      wordScores,
+    };
+  }
+ 
+  topSpamWords(n = 12) {
+    return Object.keys(this.spamCounts)
+      .map(w => ({ word: w, score: (this.spamCounts[w] || 0) / ((this.hamCounts[w] || 0) + 1) }))
+      .sort((a, b) => b.score - a.score)
+      .slice(0, n);
+  }
+}
+ 
+/* ─── SVM (linear, SGD + hinge loss) ─────────────────────────────────────── */
+class SimpleSVM {
+  constructor() { this.weights = {}; this.bias = 0; }
+ 
+  train(data) {
+    this.vocab = new Set();
+    data.forEach(([text]) => tokenize(text).forEach(t => this.vocab.add(t)));
+    this.vocabSize = this.vocab.size;
+ 
+    const lr = 0.01, C = 1.0, epochs = 200;
+    for (let e = 0; e < epochs; e++) {
+      data.forEach(([text, label]) => {
+        const y      = label === 1 ? 1 : -1;
+        const tokens = new Set(tokenize(text));
+        let dot      = this.bias;
+        tokens.forEach(t => { if (this.weights[t]) dot += this.weights[t]; });
+ 
+        if (y * dot < 1) {
+          // Misclassified — update weights
+          tokens.forEach(t => { this.weights[t] = (this.weights[t] || 0) + lr * y; });
+          this.bias += lr * y;
+        } else {
+          // Correct — L2 regularise
+          Object.keys(this.weights).forEach(t => { this.weights[t] *= (1 - lr * C / data.length); });
+        }
+      });
+    }
+  }
+ 
+  predict(text) {
+    const tokens = new Set(tokenize(text));
+    let score    = this.bias;
+    const wordScores = [];
+ 
+    tokens.forEach(t => {
+      const w = this.weights[t] || 0;
+      score += w;
+      wordScores.push({ word: t, score: w });
+    });
+ 
+    wordScores.sort((a, b) => b.score - a.score);
+    // Sigmoid to convert margin → probability
+    const spamProb = 1 / (1 + Math.exp(-score * 2));
+    return {
+      spamProb,
+      hamProb : 1 - spamProb,
+      label   : score >= 0 ? 1 : 0,
+      wordScores,
+    };
+  }
+ 
+  topSpamWords(n = 12) {
+    return Object.keys(this.weights)
+      .filter(w => this.weights[w] > 0)
+      .map(w => ({ word: w, score: this.weights[w] }))
+      .sort((a, b) => b.score - a.score)
+      .slice(0, n);
+  }
+}
+ 
+/* ─── Model instances ─────────────────────────────────────────────────────── */
+let nbModel  = new NaiveBayes(1.0);
+let svmModel = new SimpleSVM();
+ 
+/* ─── Get active model ────────────────────────────────────────────────────── */
+function getModel() {
+  return document.getElementById('model-select').value === 'svm' ? svmModel : nbModel;
+}
+ 
+/* ─── Train both models ───────────────────────────────────────────────────── */
+function trainAll() {
+  const alpha = parseFloat(document.getElementById('alpha-slider').value);
+  nbModel = new NaiveBayes(alpha);
+  nbModel.train(TRAIN_DATA);
+  svmModel = new SimpleSVM();
+  svmModel.train(TRAIN_DATA);
+ 
+  const spamCount = TRAIN_DATA.filter(([,l]) => l === 1).length;
+  const hamCount  = TRAIN_DATA.filter(([,l]) => l === 0).length;
+ 
+  document.getElementById('stat-samples').textContent = TRAIN_DATA.length;
+  document.getElementById('stat-vocab').textContent   = nbModel.vocabSize;
+  document.getElementById('stat-spam').textContent    = spamCount;
+  document.getElementById('stat-ham').textContent     = hamCount;
+ 
+  renderEval();
+  renderTopWords();
+}
+ 
+/* ─── Render evaluation metrics ──────────────────────────────────────────── */
+function renderEval() {
+  const model = getModel();
+  let tp = 0, tn = 0, fp = 0, fn = 0;
+ 
+  TEST_DATA.forEach(([text, label]) => {
+    const pred = model.predict(text).label;
+    if      (pred === 1 && label === 1) tp++;
+    else if (pred === 0 && label === 0) tn++;
+    else if (pred === 1 && label === 0) fp++;
+    else                                fn++;
+  });
+ 
+  const acc  = (tp + tn) / TEST_DATA.length;
+  const prec = tp / (tp + fp) || 0;
+  const rec  = tp / (tp + fn) || 0;
+  const f1   = (2 * prec * rec) / (prec + rec) || 0;
+ 
+  const metrics = [
+    { label: 'Accuracy',  value: (acc  * 100).toFixed(1) + '%' },
+    { label: 'Precision', value: (prec * 100).toFixed(1) + '%' },
+    { label: 'Recall',    value: (rec  * 100).toFixed(1) + '%' },
+    { label: 'F1 score',  value: f1.toFixed(2) },
+  ];
+ 
+  document.getElementById('eval-grid').innerHTML = metrics.map(m => `
+    <div class="metric-card">
+      <div class="m-label">${m.label}</div>
+      <div class="m-value">${m.value}</div>
+    </div>`).join('');
+}
+ 
+/* ─── Render top spam words ───────────────────────────────────────────────── */
+function renderTopWords() {
+  const model = getModel();
+  const words = model.topSpamWords(12);
+  document.getElementById('spam-words').innerHTML = words.map(({ word }) =>
+    `<span class="word-chip spam">${word}</span>`).join('');
+}
+ 
+/* ─── Classify email ──────────────────────────────────────────────────────── */
+function classifyEmail() {
+  const text = document.getElementById('email-input').value.trim();
+  if (!text) { alert('Please enter some email text first.'); return; }
+ 
+  const model = getModel();
+  const res   = model.predict(text);
+ 
+  const box = document.getElementById('result-box');
+  box.style.display = 'block';
+ 
+  const badge = document.getElementById('verdict-badge');
+  const lbl   = document.getElementById('verdict-label');
+ 
+  if (res.label === 1) {
+    badge.textContent  = 'Spam';
+    badge.className    = 'badge spam';
+    lbl.textContent    = 'This email is likely spam.';
+  } else {
+    badge.textContent  = 'Ham (legitimate)';
+    badge.className    = 'badge ham';
+    lbl.textContent    = 'This email appears legitimate.';
+  }
+ 
+  const sp = (res.spamProb * 100).toFixed(1);
+  const hp = (res.hamProb  * 100).toFixed(1);
+ 
+  document.getElementById('spam-prob').textContent = sp + '%';
+  document.getElementById('ham-prob').textContent  = hp + '%';
+ 
+  // Animate bars
+  setTimeout(() => {
+    document.getElementById('spam-bar').style.width = sp + '%';
+    document.getElementById('ham-bar').style.width  = hp + '%';
+  }, 50);
+ 
+  // Top influential words
+  const top = res.wordScores.filter(w => Math.abs(w.score) > 0.001).slice(0, 6);
+  const twEl = document.getElementById('top-words');
+ 
+  if (top.length) {
+    twEl.innerHTML =
+      '<div class="tw-label">Key words influencing decision:</div>' +
+      top.map(({ word, score }) => {
+        const isSpam = score > 0;
+        return `<span class="word-chip ${isSpam ? 'spam' : 'ham'}">${word} ${isSpam ? '↑spam' : '↑ham'}</span>`;
+      }).join('');
+  } else {
+    twEl.innerHTML = '<div class="tw-label">No significant feature words found.</div>';
+  }
+}
+ 
+/* ─── Sample emails ───────────────────────────────────────────────────────── */
+const SAMPLES = {
+  spam: `Congratulations! You've been selected to receive a FREE $500 Amazon gift card. Click the link below to claim your prize. This offer expires in 24 hours. You have been pre-approved. No purchase necessary. Act now! Buy cheap medications online, no prescription needed.`,
+  ham:  `Hi Sarah, just wanted to follow up on our meeting from last week. I've attached the project timeline document for your review. Let me know if you have any changes or questions before the deadline on Friday. Thanks for your help with this!`,
+};
+ 
+function loadSample(type) {
+  document.getElementById('email-input').value = SAMPLES[type];
+  document.getElementById('result-box').style.display = 'none';
+}
+ 
+function clearInput() {
+  document.getElementById('email-input').value = '';
+  document.getElementById('result-box').style.display = 'none';
+}
+ 
+/* ─── Event listeners ─────────────────────────────────────────────────────── */
+document.getElementById('alpha-slider').addEventListener('input', function () {
+  document.getElementById('alpha-val').textContent = parseFloat(this.value).toFixed(1);
+  trainAll();
+});
+ 
+document.getElementById('model-select').addEventListener('change', () => {
+  renderEval();
+  renderTopWords();
+});
+ 
+/* ─── Boot ────────────────────────────────────────────────────────────────── */
+trainAll();
+</script>
+</body>
+</html>
